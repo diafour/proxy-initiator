@@ -51,7 +51,7 @@ func run(listeners []config.Listener) {
 }
 
 func runListener(l config.Listener) {
-	mgr := sshmanager.New(l.Name, l.Tokens(), l.Timeout.Duration)
+	mgr := sshmanager.New(l.Name, l.Tokens(), l.ProxyPort, l.Timeout.Duration)
 
 	ln, err := net.Listen("tcp", l.Listen)
 	if err != nil {

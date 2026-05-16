@@ -17,6 +17,7 @@ type Manager struct {
 	cmdTemplate []string
 	timeout     time.Duration
 	name        string
+	fixedPort   int // 0 = pick a free port via OS; non-zero = always use this port
 
 	mu       sync.Mutex
 	cond     *sync.Cond
@@ -25,13 +26,14 @@ type Manager struct {
 	port     int
 }
 
-// New returns a Manager. name is used as a log prefix. cmdTemplate is the
-// command as a token slice; every occurrence of "{port}" in any token is
-// replaced with the chosen port.
-func New(name string, cmdTemplate []string, timeout time.Duration) *Manager {
+// New returns a Manager. name is used as a log prefix. fixedPort, when
+// non-zero, is used as-is instead of asking the OS for a free port; in that
+// case {port} substitution in cmdTemplate is skipped.
+func New(name string, cmdTemplate []string, fixedPort int, timeout time.Duration) *Manager {
 	m := &Manager{
 		name:        name,
 		cmdTemplate: cmdTemplate,
+		fixedPort:   fixedPort,
 		timeout:     timeout,
 	}
 	m.cond = sync.NewCond(&m.mu)
@@ -57,16 +59,23 @@ func (m *Manager) GetPort() (int, error) {
 	m.starting = true
 	m.mu.Unlock()
 
-	port, portErr := freePort()
-	if portErr != nil {
-		m.mu.Lock()
-		m.starting = false
-		m.cond.Broadcast()
-		m.mu.Unlock()
-		return 0, fmt.Errorf("cannot allocate free port: %w", portErr)
+	var port int
+	var cmd []string
+	if m.fixedPort != 0 {
+		port = m.fixedPort
+		cmd = m.cmdTemplate
+	} else {
+		var portErr error
+		port, portErr = freePort()
+		if portErr != nil {
+			m.mu.Lock()
+			m.starting = false
+			m.cond.Broadcast()
+			m.mu.Unlock()
+			return 0, fmt.Errorf("cannot allocate free port: %w", portErr)
+		}
+		cmd = applyPort(m.cmdTemplate, port)
 	}
-
-	cmd := applyPort(m.cmdTemplate, port)
 	m.log("starting: %s", strings.Join(cmd, " "))
 
 	proc := exec.Command(cmd[0], cmd[1:]...)

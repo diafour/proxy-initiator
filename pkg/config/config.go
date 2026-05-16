@@ -14,10 +14,11 @@ type Config struct {
 }
 
 type Listener struct {
-	Name    string   `yaml:"name"`
-	Listen  string   `yaml:"listen"`
-	Command string   `yaml:"command"`
-	Timeout Duration `yaml:"timeout"`
+	Name      string   `yaml:"name"`
+	Listen    string   `yaml:"listen"`
+	Command   string   `yaml:"command"`
+	ProxyPort int      `yaml:"proxyPort"`
+	Timeout   Duration `yaml:"timeout"`
 }
 
 var defaultTimeout = 15 * time.Second
@@ -34,21 +35,9 @@ listeners:
 `
 
 
-// Tokens returns the command as a token slice with {port} guaranteed to be
-// present. If the command does not contain {port}, "-D {port}" is injected
-// right after the binary name (standard SSH -D convention).
+// Tokens returns the command split into a token slice.
 func (l *Listener) Tokens() []string {
-	tokens := strings.Fields(l.Command)
-	for _, tok := range tokens {
-		if strings.Contains(tok, "{port}") {
-			return tokens
-		}
-	}
-	result := make([]string, 0, len(tokens)+2)
-	result = append(result, tokens[0])
-	result = append(result, "-D", "{port}")
-	result = append(result, tokens[1:]...)
-	return result
+	return strings.Fields(l.Command)
 }
 
 // Duration wraps time.Duration to support YAML unmarshaling from strings like
@@ -95,8 +84,8 @@ func (c *Config) validate() error {
 		if l.Command == "" {
 			return fmt.Errorf("listeners[%d]: command is required", i)
 		}
-		if len(strings.Fields(l.Command)) == 0 {
-			return fmt.Errorf("listeners[%d]: command is empty", i)
+		if l.ProxyPort == 0 && !strings.Contains(l.Command, "{port}") {
+			return fmt.Errorf("listeners[%d]: command must contain {port} when proxyPort is not set", i)
 		}
 		if l.Timeout.Duration == 0 {
 			l.Timeout.Duration = defaultTimeout
