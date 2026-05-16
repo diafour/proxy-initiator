@@ -3,7 +3,6 @@ package sshmanager
 import (
 	"fmt"
 	"log"
-	"math/rand"
 	"net"
 	"os"
 	"os/exec"
@@ -36,8 +35,8 @@ func New(cmdTemplate []string, timeout time.Duration) *Manager {
 	return m
 }
 
-// GetPort returns the localhost port of the running SSH SOCKS proxy, starting
-// SSH first if necessary. Concurrent callers block while SSH is starting up.
+// GetPort returns the localhost port of the running proxy process, starting it
+// first if necessary. Concurrent callers block while the process is starting up.
 func (m *Manager) GetPort() (int, error) {
 	m.mu.Lock()
 
@@ -51,22 +50,31 @@ func (m *Manager) GetPort() (int, error) {
 		return p, nil
 	}
 
-	// This goroutine is responsible for starting SSH.
+	// This goroutine is responsible for starting the process.
 	m.starting = true
-	port := 10_000 + rand.Intn(50_000)
-	cmd := applyPort(m.cmdTemplate, port)
 	m.mu.Unlock()
 
-	log.Printf("starting SSH: %s", strings.Join(cmd, " "))
+	port, portErr := freePort()
+	if portErr != nil {
+		m.mu.Lock()
+		m.starting = false
+		m.cond.Broadcast()
+		m.mu.Unlock()
+		return 0, fmt.Errorf("cannot allocate free port: %w", portErr)
+	}
+
+	cmd := applyPort(m.cmdTemplate, port)
+	log.Printf("starting: %s", strings.Join(cmd, " "))
+
 	proc := exec.Command(cmd[0], cmd[1:]...)
-	proc.Stderr = os.Stderr // SSH errors are visible in the terminal
+	proc.Stderr = os.Stderr
 
 	var startErr error
 	if startErr = proc.Start(); startErr == nil {
 		go m.watchProc(proc, port)
 		if err := waitForPort(port, m.timeout); err != nil {
 			proc.Process.Kill()
-			startErr = fmt.Errorf("SSH SOCKS proxy not ready after %s: %w", m.timeout, err)
+			startErr = fmt.Errorf("killing proxy process: port %d not ready after %s: %w", port, m.timeout, err)
 		}
 	}
 
@@ -79,7 +87,7 @@ func (m *Manager) GetPort() (int, error) {
 	}
 	m.running = true
 	m.port = port
-	log.Printf("SSH SOCKS proxy ready on 127.0.0.1:%d (pid %d)", port, proc.Process.Pid)
+	log.Printf("proxy port %d ready, pid %d", port, proc.Process.Pid)
 	m.cond.Broadcast()
 	m.mu.Unlock()
 	return port, nil
@@ -87,10 +95,21 @@ func (m *Manager) GetPort() (int, error) {
 
 func (m *Manager) watchProc(proc *exec.Cmd, port int) {
 	_ = proc.Wait()
-	log.Printf("SSH process for port %d exited", port)
+	log.Printf("process for port %d exited", port)
 	m.mu.Lock()
 	m.running = false
 	m.mu.Unlock()
+}
+
+// freePort asks the OS for a free TCP port on localhost by binding to :0,
+// reading the assigned address, and immediately closing the listener.
+func freePort() (int, error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, err
+	}
+	defer ln.Close()
+	return ln.Addr().(*net.TCPAddr).Port, nil
 }
 
 func applyPort(template []string, port int) []string {
