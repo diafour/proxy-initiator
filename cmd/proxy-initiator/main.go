@@ -51,22 +51,22 @@ func run(listeners []config.Listener) {
 }
 
 func runListener(l config.Listener) {
-	mgr := sshmanager.New(l.Tokens(), l.Timeout.Duration)
+	mgr := sshmanager.New(l.Name, l.Tokens(), l.Timeout.Duration)
 
 	ln, err := net.Listen("tcp", l.Listen)
 	if err != nil {
-		log.Printf("[%s] cannot listen: %v", l.Listen, err)
+		log.Printf("[%s] cannot listen: %v", l.Name, err)
 		return
 	}
-	log.Printf("[%s] ready, command: %s", l.Listen, l.Command)
+	log.Printf("[%s] ready, command: %s", l.Name, l.Command)
 
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
-			log.Printf("[%s] accept error: %v", l.Listen, err)
+			log.Printf("[%s] accept error: %v", l.Name, err)
 			continue
 		}
-		go handleConn(conn, mgr, l.Listen)
+		go handleConn(conn, mgr, l.Name)
 	}
 }
 

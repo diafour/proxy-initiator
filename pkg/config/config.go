@@ -14,6 +14,7 @@ type Config struct {
 }
 
 type Listener struct {
+	Name    string   `yaml:"name"`
 	Listen  string   `yaml:"listen"`
 	Command string   `yaml:"command"`
 	Timeout Duration `yaml:"timeout"`
@@ -99,6 +100,9 @@ func (c *Config) validate() error {
 		}
 		if l.Timeout.Duration == 0 {
 			l.Timeout.Duration = defaultTimeout
+		}
+		if l.Name == "" {
+			l.Name = l.Listen
 		}
 	}
 	return nil

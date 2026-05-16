@@ -12,10 +12,11 @@ import (
 	"time"
 )
 
-// Manager starts and monitors a single SSH -D process on demand. Thread-safe.
+// Manager starts and monitors a single proxy process on demand. Thread-safe.
 type Manager struct {
 	cmdTemplate []string
 	timeout     time.Duration
+	name        string
 
 	mu       sync.Mutex
 	cond     *sync.Cond
@@ -24,10 +25,12 @@ type Manager struct {
 	port     int
 }
 
-// New returns a Manager. cmdTemplate is the SSH command as a token slice;
-// every occurrence of "{port}" in any token is replaced with the chosen port.
-func New(cmdTemplate []string, timeout time.Duration) *Manager {
+// New returns a Manager. name is used as a log prefix. cmdTemplate is the
+// command as a token slice; every occurrence of "{port}" in any token is
+// replaced with the chosen port.
+func New(name string, cmdTemplate []string, timeout time.Duration) *Manager {
 	m := &Manager{
+		name:        name,
 		cmdTemplate: cmdTemplate,
 		timeout:     timeout,
 	}
@@ -64,7 +67,7 @@ func (m *Manager) GetPort() (int, error) {
 	}
 
 	cmd := applyPort(m.cmdTemplate, port)
-	log.Printf("starting: %s", strings.Join(cmd, " "))
+	m.log("starting: %s", strings.Join(cmd, " "))
 
 	proc := exec.Command(cmd[0], cmd[1:]...)
 	proc.Stderr = os.Stderr
@@ -87,15 +90,19 @@ func (m *Manager) GetPort() (int, error) {
 	}
 	m.running = true
 	m.port = port
-	log.Printf("proxy port %d ready, pid %d", port, proc.Process.Pid)
+	m.log("proxy port %d ready, pid %d", port, proc.Process.Pid)
 	m.cond.Broadcast()
 	m.mu.Unlock()
 	return port, nil
 }
 
+func (m *Manager) log(format string, args ...any) {
+	log.Printf("[%s] "+format, append([]any{m.name}, args...)...)
+}
+
 func (m *Manager) watchProc(proc *exec.Cmd, port int) {
 	_ = proc.Wait()
-	log.Printf("process for port %d exited", port)
+	m.log("process for port %d exited", port)
 	m.mu.Lock()
 	m.running = false
 	m.mu.Unlock()
