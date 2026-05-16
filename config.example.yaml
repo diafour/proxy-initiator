@@ -1,0 +1,15 @@
+listeners:
+  # SSH SOCKS proxy — "-D {port} -N" подставится автоматически если {port} не указан явно
+  - listen: "127.0.0.1:1080"
+    command: "ssh -N user@host1.example.com"
+    timeout: 15s
+
+  # Явное указание {port} — полный контроль над аргументами
+  - listen: "127.0.0.1:1081"
+    command: "ssh -D {port} -N -i C:\Users\me\.ssh\id_rsa user@host2.example.com"
+    timeout: 30s
+
+  # Любая другая программа, открывающая SOCKS-прокси на {port}
+  - listen: "127.0.0.1:1082"
+    command: "my-proxy-tool --socks5 {port} --upstream vpn.example.com"
+    timeout: 10s
