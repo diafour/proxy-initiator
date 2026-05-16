@@ -21,11 +21,7 @@ func main() {
 	flag.Parse()
 
 	if configPath == "" {
-		fmt.Fprintln(os.Stderr, "error: -c / --config is required")
-		fmt.Fprintln(os.Stderr, "\nUsage:")
-		fmt.Fprintln(os.Stderr, "  proxy-initiator -c config.yaml")
-		fmt.Fprintln(os.Stderr, "\nConfig format (YAML):")
-		fmt.Fprintln(os.Stderr, config.Example)
+		fmt.Fprintln(os.Stderr, usage(os.Args[0]))
 		os.Exit(1)
 	}
 
@@ -36,6 +32,20 @@ func main() {
 
 	run(cfg.Listeners)
 
+}
+
+func usage(cmdName string) string {
+	return fmt.Sprintf(
+		"error: -c / --config is required\n" +
+		"\n" +
+		"Usage:\n" +
+ 		"  %s -c config.yaml\n" +
+		"\n" +
+		"Config format (YAML):\n" +
+		"%s",
+		cmdName,
+		config.Example,
+	)
 }
 
 func run(listeners []config.Listener) {
