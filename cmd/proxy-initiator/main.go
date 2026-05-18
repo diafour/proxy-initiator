@@ -4,14 +4,12 @@ import (
 	"flag"
 	"fmt"
 	"log"
-	"net"
 	"os"
-	"sync"
-	"time"
+	"os/signal"
+	"syscall"
 
 	"proxy-initiator/pkg/config"
-	"proxy-initiator/pkg/relay"
-	"proxy-initiator/pkg/sshmanager"
+	"proxy-initiator/pkg/runner"
 )
 
 func main() {
@@ -30,74 +28,27 @@ func main() {
 		log.Fatalf("config %s error: %v", configPath, err)
 	}
 
-	run(cfg.Listeners)
+	r := runner.New()
+	r.Start(cfg.Listeners)
 
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	<-sig
+
+	log.Println("shutting down")
+	r.Stop()
 }
 
 func usage(cmdName string) string {
 	return fmt.Sprintf(
-		"error: -c / --config is required\n" +
-		"\n" +
-		"Usage:\n" +
- 		"  %s -c config.yaml\n" +
-		"\n" +
-		"Config format (YAML):\n" +
-		"%s",
+		"error: -c / --config is required\n"+
+			"\n"+
+			"Usage:\n"+
+			"  %s -c config.yaml\n"+
+			"\n"+
+			"Config format (YAML):\n"+
+			"%s",
 		cmdName,
 		config.Example,
 	)
-}
-
-func run(listeners []config.Listener) {
-	var wg sync.WaitGroup
-	for _, l := range listeners {
-		wg.Add(1)
-		go func(l config.Listener) {
-			defer wg.Done()
-			runListener(l)
-		}(l)
-	}
-	wg.Wait()
-}
-
-func runListener(l config.Listener) {
-	mgr := sshmanager.New(l.Name, l.Tokens(), l.ProxyPort, l.Timeout.Duration)
-
-	ln, err := net.Listen("tcp", l.Listen)
-	if err != nil {
-		log.Printf("[%s] cannot listen: %v", l.Name, err)
-		return
-	}
-	log.Printf("[%s] ready, command: %s", l.Name, l.Command)
-
-	for {
-		conn, err := ln.Accept()
-		if err != nil {
-			log.Printf("[%s] accept error: %v", l.Name, err)
-			continue
-		}
-		go handleConn(conn, mgr, l.Name)
-	}
-}
-
-func handleConn(client net.Conn, mgr *sshmanager.Manager, tag string) {
-	defer client.Close()
-	log.Printf("[%s] connection from %s", tag, client.RemoteAddr())
-
-	port, err := mgr.GetPort()
-	if err != nil {
-		log.Printf("[%s] proxy unavailable: %v", tag, err)
-		return
-	}
-
-	upstream, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), 5*time.Second)
-	if err != nil {
-		log.Printf("[%s] cannot connect to proxy port %d: %v", tag, port, err)
-		// Return and wait for next accept.
-		return
-	}
-	defer upstream.Close()
-
-	relay.Relay(client, upstream)
-	log.Printf("[%s] connection from %s closed", tag, client.RemoteAddr())
 }

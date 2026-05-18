@@ -24,6 +24,7 @@ type Manager struct {
 	starting bool
 	running  bool
 	port     int
+	proc     *exec.Cmd
 }
 
 // New returns a Manager. name is used as a log prefix. fixedPort, when
@@ -99,6 +100,7 @@ func (m *Manager) GetPort() (int, error) {
 	}
 	m.running = true
 	m.port = port
+	m.proc = proc
 	m.log("proxy port %d ready, pid %d", port, proc.Process.Pid)
 	m.cond.Broadcast()
 	m.mu.Unlock()
@@ -109,11 +111,29 @@ func (m *Manager) log(format string, args ...any) {
 	log.Printf("[%s] "+format, append([]any{m.name}, args...)...)
 }
 
+// IsRunning reports whether the proxy process is currently up.
+func (m *Manager) IsRunning() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.running
+}
+
+// Stop kills the managed process if it is running.
+func (m *Manager) Stop() {
+	m.mu.Lock()
+	proc := m.proc
+	m.mu.Unlock()
+	if proc != nil {
+		proc.Process.Kill()
+	}
+}
+
 func (m *Manager) watchProc(proc *exec.Cmd, port int) {
 	_ = proc.Wait()
 	m.log("process for port %d exited", port)
 	m.mu.Lock()
 	m.running = false
+	m.proc = nil
 	m.mu.Unlock()
 }
 
