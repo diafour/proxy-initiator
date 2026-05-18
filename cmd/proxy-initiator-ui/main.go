@@ -56,8 +56,8 @@ func (a *trayApp) onReady() {
 	}
 
 	systray.AddSeparator()
-	mReload := systray.AddMenuItem("Перечитать конфиг", "")
-	mQuit := systray.AddMenuItem("Выход", "")
+	mReload := systray.AddMenuItem("Reload config", "")
+	mQuit := systray.AddMenuItem("Quit", "")
 
 	go a.loop(mReload, mQuit)
 }
@@ -120,6 +120,22 @@ func formatStatus(s runner.Status) string {
 	state := "inactive"
 	if s.Running {
 		state = "running"
+		if s.InBytesPS >= 0 || s.OutBytesPS >= 0 {
+			return fmt.Sprintf("%s [%s] · in %s · out %s", s.Name, state, formatSpeed(s.InBytesPS), formatSpeed(s.OutBytesPS))
+		}
 	}
-	return fmt.Sprintf("%s: %s", s.Name, state)
+	return fmt.Sprintf("%s [%s]", s.Name, state)
+}
+
+func formatSpeed(bps float64) string {
+	switch {
+	case bps >= 1000*1000*1000:
+		return fmt.Sprintf("%.1f GB/s", bps/1024/1024/1024)
+	case bps >= 1000*1000:
+		return fmt.Sprintf("%.1f MB/s", bps/1024/1024)
+	case bps >= 1000:
+		return fmt.Sprintf("%.1f KB/s", bps/1024)
+	default:
+		return fmt.Sprintf("%.0f B/s", bps)
+	}
 }

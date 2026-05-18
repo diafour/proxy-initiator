@@ -15,9 +15,11 @@ import (
 
 // Status is a snapshot of one listener's state.
 type Status struct {
-	Name    string
-	Listen  string
-	Running bool
+	Name       string
+	Listen     string
+	Running    bool
+	InBytesPS  float64 // bytes/s received (proxy → client)
+	OutBytesPS float64 // bytes/s sent (client → proxy)
 }
 
 // Runner manages a set of listeners, each backed by a proxy process.
@@ -32,6 +34,11 @@ type listenerItem struct {
 	ln     net.Listener
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
+
+	counter      relay.Counter
+	lastIn       int64
+	lastOut      int64
+	lastSnapTime time.Time
 }
 
 func New() *Runner { return &Runner{} }
@@ -71,19 +78,38 @@ func (r *Runner) Stop() {
 	stopAll(old)
 }
 
-// Statuses returns a snapshot of every listener's current state.
+// Statuses returns a snapshot of every listener's current state including
+// transfer rates. Safe to call from a single goroutine on a regular interval;
+// each call updates the rate baseline used for the next call.
 func (r *Runner) Statuses() []Status {
 	r.mu.Lock()
 	items := make([]*listenerItem, len(r.items))
 	copy(items, r.items)
 	r.mu.Unlock()
 
+	now := time.Now()
 	out := make([]Status, len(items))
 	for i, it := range items {
+		curIn := it.counter.In()
+		curOut := it.counter.Out()
+
+		var inBPS, outBPS float64
+		if !it.lastSnapTime.IsZero() {
+			if dt := now.Sub(it.lastSnapTime).Seconds(); dt > 0 {
+				inBPS = float64(curIn-it.lastIn) / dt
+				outBPS = float64(curOut-it.lastOut) / dt
+			}
+		}
+		it.lastIn = curIn
+		it.lastOut = curOut
+		it.lastSnapTime = now
+
 		out[i] = Status{
-			Name:    it.cfg.Name,
-			Listen:  it.cfg.Listen,
-			Running: it.mgr.IsRunning(),
+			Name:       it.cfg.Name,
+			Listen:     it.cfg.Listen,
+			Running:    it.mgr.IsRunning(),
+			InBytesPS:  inBPS,
+			OutBytesPS: outBPS,
 		}
 	}
 	return out
@@ -132,11 +158,11 @@ func serveListener(ctx context.Context, it *listenerItem) {
 				continue
 			}
 		}
-		go handleConn(conn, it.mgr, it.cfg.Name)
+		go handleConn(conn, it.mgr, it.cfg.Name, &it.counter)
 	}
 }
 
-func handleConn(client net.Conn, mgr *sshmanager.Manager, tag string) {
+func handleConn(client net.Conn, mgr *sshmanager.Manager, tag string, c *relay.Counter) {
 	defer client.Close()
 	log.Printf("[%s] connection from %s", tag, client.RemoteAddr())
 
@@ -153,6 +179,6 @@ func handleConn(client net.Conn, mgr *sshmanager.Manager, tag string) {
 	}
 	defer upstream.Close()
 
-	relay.Relay(client, upstream)
+	relay.Relay(client, upstream, c)
 	log.Printf("[%s] connection from %s closed", tag, client.RemoteAddr())
 }
