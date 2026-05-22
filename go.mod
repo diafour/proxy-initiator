@@ -1,4 +1,4 @@
-module proxy-initiator
+module github.com/diafour/proxy-initiator
 
 go 1.25.0
 
