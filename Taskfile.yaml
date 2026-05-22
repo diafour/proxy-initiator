@@ -1,0 +1,28 @@
+version: '3'
+
+tasks:
+  build:
+    desc: Build all binaries
+    cmds:
+      - go build ./...
+
+  build:cli:
+    desc: Build proxy-initiator (CLI)
+    cmds:
+      - go build ./cmd/proxy-initiator
+
+  build:ui:
+    desc: Build proxy-initiator-ui (tray)
+    cmds:
+      - go build ./cmd/proxy-initiator-ui
+
+  build:prod:
+    desc: Build release binaries with stripped debug info
+    cmds:
+      - go build -ldflags="-s -w" -o dist/proxy-initiator ./cmd/proxy-initiator
+      - go build -ldflags="-s -w" -o dist/proxy-initiator-ui ./cmd/proxy-initiator-ui
+
+  test:
+    desc: Run all tests
+    cmds:
+      - go test ./...
