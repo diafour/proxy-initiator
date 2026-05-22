@@ -10,8 +10,8 @@ import (
 
 	"fyne.io/systray"
 
-	"proxy-initiator/pkg/config"
-	"proxy-initiator/pkg/runner"
+	"github.com/diafour/proxy-initiator/pkg/config"
+	"github.com/diafour/proxy-initiator/pkg/runner"
 )
 
 func main() {

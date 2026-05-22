@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"proxy-initiator/pkg/config"
-	"proxy-initiator/pkg/relay"
-	"proxy-initiator/pkg/sshmanager"
+	"github.com/diafour/proxy-initiator/pkg/config"
+	"github.com/diafour/proxy-initiator/pkg/relay"
+	"github.com/diafour/proxy-initiator/pkg/sshmanager"
 )
 
 // Status is a snapshot of one listener's state.
